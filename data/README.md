@@ -1,9 +1,9 @@
 # PMM-RTE Data Manifest
 
-Prepared: 2026-06-29 REVSTAT submission.
+Prepared: 2026-06-29 REVSTAT submission; updated 2026-12-28 for the first revision.
 
-This directory contains local copies of the public datasets and screening
-artifacts used by the PMM-RTE study. The purpose is to remove hidden
+This directory contains local copies of the public datasets used by the PMM-RTE
+study. The purpose is to remove hidden
 `utils::data()` dependencies on locally installed R packages and keep all
 data-related files inside the reproducibility track.
 
@@ -16,16 +16,6 @@ data-related files inside the reproducibility track.
 | `sandwich_InstInnovation.csv` | `sandwich::InstInnovation` | real-data repeated-split pilot | `value ~ cites + patents + precites + randd + sales + employment + capital + competition + competition4 + acompetition + tobinq + institutions + dedicated + transient + quasiindexed` |
 | `MASS_cement_Hald_Portland.csv` | `MASS::cement` | Portland/Hald illustrative multicollinearity benchmark | `y ~ x1 + x2 + x3 + x4` |
 
-## screening
-
-| file | purpose |
-|---|---|
-| `real_data_candidates_for_Kunchenko_RTE_2026-06-12.md` | narrative screening note for candidate real datasets |
-| `real_data_screen_external_excel_2026-06-12.csv` | external Excel/open-data screening output |
-| `real_data_screen_external_open_2026-06-12.csv` | external open-data screening output |
-| `real_data_screen_installed_R_datasets_2026-06-12.csv` | installed R datasets screening output |
-| `real_data_screen_installed_R_datasets_clean_2026-06-12.csv` | cleaned installed R datasets screening output |
-
 ## Notes
 
 - Synthetic Monte Carlo datasets are generated on demand by
@@ -33,8 +23,7 @@ data-related files inside the reproducibility track.
   not stored as static raw data.
 - `scripts/03_run_realdata.R` reads the real-data pilot datasets from
   `data/raw`.
-- Portland/Hald cement is stored because it is used in the theoretical and
-  practical discussion, but `n = 13` keeps it illustrative rather than a PMM
-  proof dataset.
+- Portland/Hald cement (`n = 13`) is kept as a diagnostic only. The manuscript no
+  longer uses it.
 - The raw datasets are public package datasets; see `data_manifest.md` for
   provenance. Original dataset/package terms remain applicable to those files.

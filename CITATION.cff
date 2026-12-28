@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this code or the stored results, please cite this archive and the article."
+title: "Code and stored results: Polynomial-maximization ridge-type estimation for multicollinear regression under non-Gaussian errors"
+type: software
+authors:
+  - family-names: Zabolotnii
+    given-names: Serhii
+    orcid: "https://orcid.org/0000-0003-0242-2234"
+    affiliation: "Cherkasy State Business College, Cherkasy, Ukraine"
+version: "1.1.0"
+date-released: "2026-12-28"
+license: MIT
+repository-code: "https://github.com/SZabolotnii/PMM-RTE-code-supplement"
+keywords:
+  - polynomial maximization method
+  - ridge-type estimator
+  - multicollinearity
+  - non-Gaussian errors
+  - variance reduction
+  - Monte Carlo

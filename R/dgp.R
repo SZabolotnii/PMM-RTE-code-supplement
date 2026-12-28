@@ -75,19 +75,19 @@ make_scenario_grid <- function(phase, block) {
   grid[order(grid$scenario_id), , drop = FALSE]
 }
 
-# Nominal cumulant/g-factor catalog per family (large-sample, for Table 2 + verify)
-dgp_catalog <- function(families = unique(unlist(CFG$errors, use.names = FALSE)),
-                        n_big = 2e6, seed = CFG$seed_base) {
-  set.seed(seed)
-  rows <- lapply(families, function(fam) {
-    e  <- generate_error(n_big, fam, sigma = 1)
-    m  <- EstemPMM::compute_moments(e)            # m2,m3,m4,c3,c4,g  (g = g2)
-    m3 <- EstemPMM::compute_moments_pmm3(e)       # gamma4,gamma6,g3,...
-    data.frame(family = fam,
-               gamma3 = m$c3, gamma4 = m$c4, gamma6 = m3$gamma6,
-               g2 = m$g, g3 = m3$g3,
-               var_reduction_pmm2 = 1 - m$g, var_reduction_pmm3 = 1 - m3$g3,
-               stringsAsFactors = FALSE)
-  })
-  do.call(rbind, rows)
+# Exact standardized cumulants and variance-reduction factors per family (Table 2).
+# gamma6 and g3 use the symmetric-law form and are given for symmetric families only.
+dgp_catalog <- function() {
+  w <- exp(0.25); l <- 1.5                       # lognormal sigma = 0.5; TN lambda = 1.5
+  tn4 <- (l^4 + 6 * l^2 + 3) / (1 + l^2)^2
+  tn6 <- (l^6 + 15 * l^4 + 45 * l^2 + 15) / (1 + l^2)^3
+  d <- data.frame(
+    family = c("normal", "gamma2", "exponential", "lognormal", "uniform", "tn1.5"),
+    gamma3 = c(0, sqrt(2), 2, (w + 2) * sqrt(w - 1), 0, 0),
+    gamma4 = c(0, 3, 6, w^4 + 2 * w^3 + 3 * w^2 - 6, -1.2, tn4 - 3),
+    gamma6 = c(0, NA, NA, NA, 48 / 7, tn6 - 15 * tn4 + 30), stringsAsFactors = FALSE)
+  d$g2 <- 1 - d$gamma3^2 / (2 + d$gamma4)
+  d$g3 <- 1 - d$gamma4^2 / (6 + 9 * d$gamma4 + d$gamma6)
+  d$var_reduction_pmm2 <- 1 - d$g2; d$var_reduction_pmm3 <- 1 - d$g3
+  d
 }

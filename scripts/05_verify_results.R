@@ -85,6 +85,38 @@ if (!is.null(rsum)) {
   chk("G6 >=1 real dataset with slope-var trace down >=10% and RMSE penalty <=5%", hit, hard = FALSE)
 } else skip("G6 (no real-data summary)")
 
+# Claims of the revised manuscript (HARD)
+thm <- if (file.exists(file.path(RES, "theorem_check.csv")))
+  utils::read.csv(file.path(RES, "theorem_check.csv")) else NULL
+if (!is.null(thm)) {
+  chk("Theorem: |base ratio - RTE ratio| <= 0.0035 in every row",
+      all(abs(thm$ratio_base - thm$ratio_rte) <= 0.0035), hard = TRUE)
+  chk("Theorem: ratio within 0.03 of omega_S for n >= 500",
+      all(abs(thm$ratio_base - thm$omega)[thm$n >= 500] <= 0.03), hard = TRUE)
+} else skip("Theorem (no theorem_check)")
+sens <- if (file.exists(file.path(RES, "beta_sensitivity_summary.csv")))
+  utils::read.csv(file.path(RES, "beta_sensitivity_summary.csv")) else NULL
+pair_max <- function(d, a, b, errs) {      # largest SMSE ratio a/b over the cells
+  d <- d[d$error %in% errs, ]; x <- d[d$method == a, ]; y <- d[d$method == b, ]
+  max(x$emse / y$emse[match(x$scenario_id, y$scenario_id)])
+}
+for (g in list(list(asym, "PMM2", "main grid, equal slopes", c("gamma2", "exponential", "lognormal")),
+               list(sens, "PMM2", "alternating slopes", "exponential"),
+               list(sym, "PMM3", "symmetric block", c("uniform", "tn1.5")))) if (!is.null(g[[1]])) {
+  r1 <- pair_max(g[[1]], g[[2]], "OLS", g[[4]])
+  r2 <- pair_max(g[[1]], paste0(g[[2]], "_RTE_CV"), "RTE_CV", g[[4]])
+  r3 <- pair_max(g[[1]], paste0(g[[2]], "_RTE_Stable"), "RTE_Stable", g[[4]])
+  chk(sprintf("SMSE, %s: %s/OLS <= %.3f, with RTE(CV) <= %.3f, with RTE(S) <= %.3f; all < 1",
+              g[[3]], g[[2]], r1, r2, r3), max(r1, r2, r3) < 1, hard = TRUE)
+}
+
+if (!is.null(asym) && !is.null(sym)) {
+  a <- rbind(asym[, c("method", "error", "rho", "ok_rate")], sym[, c("method", "error", "rho", "ok_rate")])
+  a <- a[a$ok_rate < 1, ]
+  chk("Missing estimates only for MLE-TN with normal errors and rho = 0.99",
+      all(a$method == "MLE_TN" & a$error == "normal" & a$rho == 0.99), hard = TRUE)
+}
+
 # G7 — no oracle leakage (oracle is a lower bound, must stay reference-only)
 if (!is.null(asym)) {
   orc <- asym[grepl("Oracle", asym$method), ]

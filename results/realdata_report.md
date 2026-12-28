@@ -1,6 +1,6 @@
 # PMM-RTE real-data report (Block E supporting + Block D illustrative)
 
-Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-pmmrte
+Generated: 2026-12-28 21:48:44 EET | reps=120 B=80 g_mode=deployable | v0.6.0-pmmrte
 
 ## college_expend
 
@@ -9,9 +9,8 @@ Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-p
 |---|---:|---:|---:|
 | OLS | 2596.2 | 0.0024079 | 1.00 |
 | PMM2 | 2561.7 | 0.0025768 | 1.00 |
+| PMM2_RTE_CV | 2601 | 0.0024309 | 1.00 |
 | PMM2_RTE_Stable | 2660.3 | 0.001005 | 1.00 |
-| PMM3 | 2612.8 | 0.25669 | 1.00 |
-| PMM3_RTE_Stable | 2834.6 | 0.0053477 | 1.00 |
 | RTE_CV | 2596.2 | 0.0026632 | 1.00 |
 | RTE_Stable | 2693.5 | 0.0011335 | 1.00 |
 
@@ -20,9 +19,8 @@ Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-p
 |---|---:|---:|---:|
 | OLS | 2912 | 6.0505e+05 | 1.00 |
 | PMM2 | 2982.7 | 4.0242e+05 | 1.00 |
-| PMM2_RTE_Stable | 3025.6 | 4.284e+05 | 1.00 |
-| PMM3 | 2912 | 6.0505e+05 | 1.00 |
-| PMM3_RTE_Stable | 2994.9 | 1.0119e+06 | 1.00 |
+| PMM2_RTE_CV | 2987.1 | 7.0754e+05 | 1.00 |
+| PMM2_RTE_Stable | 3025.6 | 4.2404e+05 | 1.00 |
 | RTE_CV | 2947.1 | 1.8771e+06 | 1.00 |
 | RTE_Stable | 2994.9 | 1.0119e+06 | 1.00 |
 
@@ -32,10 +30,6 @@ Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-p
 | method | median RMSE | slope-var trace | ok |
 |---|---:|---:|---:|
 | OLS | 5.3747e+05 | 0.053661 | 1.00 |
-| PMM2 | 5.4079e+05 | 0.063712 | 1.00 |
-| PMM2_RTE_Stable | 1.3303e+05 | 0.03578 | 1.00 |
-| PMM3 | 7.7753e+06 | 18.834 | 1.00 |
-| PMM3_RTE_Stable | 15600 | 0.7301 | 1.00 |
 | RTE_CV | 4.8182e+05 | 0.49306 | 1.00 |
 | RTE_Stable | 1.9094e+05 | 0.027807 | 1.00 |
 
@@ -43,10 +37,9 @@ Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-p
 | method | median RMSE | slope-var trace | ok |
 |---|---:|---:|---:|
 | OLS | 10192 | 6.9146e+06 | 1.00 |
-| PMM2 | 10100 | 4.5847e+06 | 1.00 |
-| PMM2_RTE_Stable | 10163 | 2.2288e+06 | 1.00 |
-| PMM3 | 10192 | 6.9146e+06 | 1.00 |
-| PMM3_RTE_Stable | 10048 | 1.6953e+06 | 1.00 |
+| PMM2 | 10100 | 4.3496e+06 | 1.00 |
+| PMM2_RTE_CV | 10090 | 1.2077e+07 | 1.00 |
+| PMM2_RTE_Stable | 10163 | 2.2092e+06 | 1.00 |
 | RTE_CV | 10026 | 1.2143e+07 | 1.00 |
 | RTE_Stable | 10048 | 1.6953e+06 | 1.00 |
 
@@ -56,10 +49,9 @@ Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-p
 | method | median RMSE | slope-var trace | ok |
 |---|---:|---:|---:|
 | OLS | 25.037 | 0.1111 | 1.00 |
-| PMM2 | 26.002 | 66.768 | 1.00 |
-| PMM2_RTE_Stable | 25.093 | 18.384 | 1.00 |
-| PMM3 | 33.094 | 6.9542 | 1.00 |
-| PMM3_RTE_Stable | 30.958 | 0.52291 | 1.00 |
+| PMM2 | 25.037 | 0.1111 | 1.00 |
+| PMM2_RTE_CV | 25.244 | 0.084768 | 1.00 |
+| PMM2_RTE_Stable | 25.526 | 0.0091885 | 1.00 |
 | RTE_CV | 25.244 | 0.084057 | 1.00 |
 | RTE_Stable | 25.526 | 0.0091885 | 1.00 |
 
@@ -68,9 +60,8 @@ Generated: 2026-06-28 18:28:43 EEST | reps=120 B=80 g_mode=deployable | v0.5.0-p
 |---|---:|---:|---:|
 | OLS | 19.996 | 68.659 | 1.00 |
 | PMM2 | 20.145 | 44.308 | 1.00 |
+| PMM2_RTE_CV | 20.162 | 57.56 | 1.00 |
 | PMM2_RTE_Stable | 20.289 | 0.8918 | 1.00 |
-| PMM3 | 20.087 | 59.717 | 1.00 |
-| PMM3_RTE_Stable | 20.221 | 1.1976 | 1.00 |
 | RTE_CV | 19.997 | 56.156 | 1.00 |
 | RTE_Stable | 20.238 | 1.1551 | 1.00 |
 

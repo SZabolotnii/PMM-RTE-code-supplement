@@ -47,7 +47,7 @@ run_mc_scenario <- function(scenario, methods, ps, g_spec, beta_pattern) {
   rows <- vector("list", reps * length(methods)); ri <- 0L
   slopes <- setNames(lapply(methods, function(m) matrix(NA_real_, reps, p)), methods)
   bmse   <- setNames(lapply(methods, function(m) rep(NA_real_, reps)), methods)
-  pmm3_conv <- rep(NA, reps)
+  pmm3_conv <- rep(NA, reps); pmm2_acc <- rep(NA, reps)
 
   for (r in seq_len(reps)) {
     set.seed(scenario_seed(scenario$sid_index, r))                       # CRN
@@ -76,13 +76,20 @@ run_mc_scenario <- function(scenario, methods, ps, g_spec, beta_pattern) {
         boundary_hit = tune$boundary_hit, n_admissible = tune$n_admissible,
         ok = !anyNA(co), stringsAsFactors = FALSE)
       if (!anyNA(co)) { slopes[[m]][r, ] <- co[-1]; bmse[[m]][r] <- beta_mse(co, beta_true) }
+      if (m == "PMM2") pmm2_acc[r] <- isTRUE(attr(co, "pmm2_accepted"))
       if (m == "PMM3") pmm3_conv[r] <- isTRUE(attr(co, "pmm3_converged"))
     }
   }
   results <- do.call(rbind, rows[seq_len(ri)])
   summary <- summarize_scenario(scenario, methods, results, slopes, bmse, beta_true)
   summary$pmm3_conv_rate <- if ("PMM3" %in% methods) mean(pmm3_conv, na.rm = TRUE) else NA_real_
-  list(results = results, summary = summary)
+  summary$pmm2_accept_rate <- if ("PMM2" %in% methods) mean(pmm2_acc, na.rm = TRUE) else NA_real_
+  # mean and SD of every slope estimate over the replications (parameter-estimate table)
+  coefs <- do.call(rbind, lapply(methods, function(m) data.frame(
+    scenario_id = scenario$scenario_id, n = n, p = p, rho = rho, error = err, method = m,
+    term = seq_len(p), beta_true = beta_true, mean = colMeans(slopes[[m]], na.rm = TRUE),
+    sd = apply(slopes[[m]], 2, stats::sd, na.rm = TRUE), stringsAsFactors = FALSE)))
+  list(results = results, summary = summary, coefs = coefs)
 }
 
 # Main MC over a block's scenario grid (asym|sym) for the active PHASE/G_MODE
@@ -98,10 +105,12 @@ run_mc_block <- function(block, methods, parallel = NULL) {
   }
   res <- if (parallel) {
     parallel::mclapply(seq_len(nrow(grid)), runner,
-                       mc.cores = max(1L, parallel::detectCores() - 2L))
+                       mc.cores = as.integer(Sys.getenv("MC_CORES", max(1L, parallel::detectCores() - 2L))),
+                       mc.preschedule = FALSE)   # cells differ widely in cost
   } else lapply(seq_len(nrow(grid)), runner)
   list(results = do.call(rbind, lapply(res, `[[`, "results")),
        summary = do.call(rbind, lapply(res, `[[`, "summary")),
+       coefs = do.call(rbind, lapply(res, `[[`, "coefs")),
        grid = grid)
 }
 

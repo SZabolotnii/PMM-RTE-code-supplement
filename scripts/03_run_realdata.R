@@ -80,8 +80,11 @@ run_dataset <- function(spec, scale_name) {
   g3_ci <- stats::quantile(g3_boot, c(0.025, 0.975), na.rm = TRUE)
   disp <- dispatch_base(res_full, n)
 
-  methods <- c("OLS", "PMM2", "PMM3", "RTE_CV", "RTE_Stable",
-               "PMM2_RTE_Stable", "PMM3_RTE_Stable")
+  # Only the base selected by the dispatch rule is run; where OLS is selected, PMM-RTE
+  # coincides with RTE by construction.
+  pmm <- disp$base != "OLS"
+  methods <- c("OLS", if (pmm) disp$base, "RTE_CV", "RTE_Stable",
+               if (pmm) paste0(disp$base, c("_RTE_CV", "_RTE_Stable")))
   specs <- lapply(methods, method_spec); names(specs) <- methods
   res_rows <- list(); coef_rows <- list(); ri <- 0L; ci <- 0L
 
@@ -95,9 +98,8 @@ run_dataset <- function(spec, scale_name) {
     ni <- floor(CFG$inner_frac * nrow(x_tr)); inn <- sample.int(nrow(x_tr), ni)
     xin <- x_tr[inn, , drop = FALSE]; yin <- y_tr[inn]
     xva <- x_tr[-inn, , drop = FALSE]; yva <- y_tr[-inn]
-    bc <- list(OLS = boot_base_coefs("OLS", xin, yin, B_boot),
-               PMM2 = boot_base_coefs("PMM2", xin, yin, B_boot),
-               PMM3 = boot_base_coefs("PMM3", xin, yin, B_boot))
+    bases <- unique(c("OLS", disp$base))
+    bc <- setNames(lapply(bases, function(b) boot_base_coefs(b, xin, yin, B_boot)), bases)
     for (m in methods) {
       s <- specs[[m]]
       tune <- tune_method(s, xin, yin, xva, yva, g_spec, B_boot, CFG$delta_main,
@@ -111,6 +113,7 @@ run_dataset <- function(spec, scale_name) {
         method = m, n_total = n, rmse_original = rmse(yraw_te, pred_orig),
         mae_original = mae(yraw_te, pred_orig), selected_k = tune$k,
         selected_g = tune$g, boundary_hit = tune$boundary_hit, ok = !anyNA(co),
+        accepted = if (m == "PMM2") isTRUE(attr(co, "pmm2_accepted")) else NA,
         stringsAsFactors = FALSE)
       if (!anyNA(co)) for (j in seq_along(sp$terms)) {
         ci <- ci + 1L
@@ -129,24 +132,24 @@ run_dataset <- function(spec, scale_name) {
 }
 
 cat(sprintf("[03] real-data | reps=%d B=%d g_mode=%s\n", reps, B_boot, g_spec$name))
-all_res <- list(); all_coef <- list(); all_diag <- list(); idx <- 0L
-for (spec in candidate_specs()) for (sc in c("raw", "log1p")) {
-  cat(sprintf("  %s [%s]\n", spec$label, sc))
-  out <- run_dataset(spec, sc); if (is.null(out)) next
-  idx <- idx + 1L; all_res[[idx]] <- out$results; all_coef[[idx]] <- out$coefs
-  all_diag[[idx]] <- out$diag
-}
-results <- do.call(rbind, all_res); coefs <- do.call(rbind, all_coef)
-diags   <- do.call(rbind, all_diag)
+# dataset x scale cells are independent and seed themselves, so they run in parallel
+cells <- expand.grid(sc = c("raw", "log1p"), ds = 1:3, stringsAsFactors = FALSE)
+all_out <- parallel::mclapply(seq_len(nrow(cells)), function(i)
+  run_dataset(candidate_specs()[[cells$ds[i]]], cells$sc[i]),
+  mc.cores = min(nrow(cells), max(1L, parallel::detectCores() - 2L)), mc.preschedule = FALSE)
+stopifnot(!any(vapply(all_out, inherits, logical(1), "try-error")))
+results <- do.call(rbind, lapply(all_out, `[[`, "results"))
+coefs   <- do.call(rbind, lapply(all_out, `[[`, "coefs"))
+diags   <- do.call(rbind, lapply(all_out, `[[`, "diag"))
 write_csv_stamped(results, "realdata_results.csv")
 write_csv_stamped(coefs, "realdata_coefficients.csv")
 
 # Diagnostics for the large-trace discussion (referee Q5): condition number,
-# eigen-spectrum, residual platykurtosis g3 with bootstrap CI, and the PMM/PMM3
-# fit-convergence rate (mean ok over splits) per dataset x scale x method.
-conv <- aggregate(ok ~ dataset_id + scale + method, results, FUN = mean)
-names(conv)[names(conv) == "ok"] <- "convergence_rate"
-diagnostics <- merge(diags, conv, by = c("dataset_id", "scale"))
+# eigen-spectrum, residual platykurtosis g3 with bootstrap CI, and the share of splits in
+# which the PMM2 fit was accepted (Newton converged to a maximum) per dataset x scale.
+conv <- aggregate(accepted ~ dataset_id + scale, results, FUN = mean)
+names(conv)[names(conv) == "accepted"] <- "pmm2_accept_rate"
+diagnostics <- merge(diags, conv, by = c("dataset_id", "scale"), all.x = TRUE)
 write_csv_stamped(diagnostics, "realdata_diagnostics.csv")
 
 # Per dataset x scale x method: slope-variance trace + median RMSE -----------
@@ -181,6 +184,32 @@ for (ds in unique(results$dataset_id)) for (sc in unique(results$scale)) {
   }
 }
 write_csv_stamped(do.call(rbind, ratio_rows), "realdata_ratio_summary.csv")
+
+# --- Worked example: full-sample estimates and bootstrap SEs (Remifentanil, raw) --
+local({
+  spec <- candidate_specs()[[2]]; mf <- make_model_frame(spec, "raw")
+  sp <- standardize_split(mf, mf, spec$formula); x <- sp$x_train; y <- sp$y_train
+  set.seed(seed); n <- nrow(x); inn <- sample.int(n, floor(CFG$inner_frac * n))
+  B <- 500L; out <- list()
+  mk <- function(m, e, V, k = NA, g = NA, sh = c(NA, NA)) data.frame(
+    dataset_id = spec$id, n = n, method = m, term = sp$terms, estimate = e[-1],
+    se = apply(V, 2, sd)[-1], k = k, g = g, s_min = sh[1], s_max = sh[2],
+    stringsAsFactors = FALSE)
+  for (b in c("OLS", "PMM2")) {
+    Bin <- boot_base_coefs(b, x[inn, ], y[inn], B)
+    est <- as.numeric(fit_base(b, x, y)); Bc <- boot_base_coefs(b, x, y, B, seed = seed)
+    rows <- list(mk(b, est, Bc))
+    for (tn in c("_RTE_CV", "_RTE_Stable")) {
+      tune <- tune_method(method_spec(paste0(b, tn)), x[inn, ], y[inn], x[-inn, ], y[-inn],
+                          g_spec, B, CFG$delta_main, boot_coefs = Bin)
+      L <- rte_operator(x, tune$k, tune$g)
+      rows[[tn]] <- mk(sub("^OLS_", "", paste0(b, tn)), as.numeric(L %*% est), Bc %*% t(L),
+                       tune$k, tune$g, range(eigen_shrinkage(x, tune$k, tune$g)$s))
+    }
+    out[[b]] <- do.call(rbind, rows)
+  }
+  write_csv_stamped(do.call(rbind, out), "realdata_param_estimates.csv")
+})
 
 # --- Block D: Portland/Hald (MASS::cement, n=13) — ILLUSTRATIVE only ---------
 portland <- local({

@@ -20,6 +20,7 @@ mc <- run_mc_block("asym", methods)
 ct <- run_covtransfer(order = "pmm2", reps = if (ps$phase == "final") 500L else 300L)
 
 write_csv_stamped(mc$summary, "synthetic_asym_summary.csv")
+write_csv_stamped(mc$coefs, "synthetic_asym_coef.csv")
 saveRDS(cfg_stamp(mc$results), file.path(CFG$paths$results, "synthetic_asym_results.rds"))
 if (nrow(mc$results) <= 2e5)
   write_csv_stamped(mc$results, "synthetic_asym_results.csv")

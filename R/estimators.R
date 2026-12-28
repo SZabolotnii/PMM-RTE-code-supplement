@@ -47,13 +47,29 @@ fit_ols_coef <- function(x, y) {
 
 fit_pmm2_coef <- function(x, y) {
   p <- ncol(as.matrix(x)); df <- .as_df(x, y)
-  fit <- tryCatch(EstemPMM::lm_pmm2(y ~ ., data = df), error = function(e) NULL)
-  if (is.null(fit)) return(rep(NA_real_, p + 1L))
-  .align_coef(fit@coefficients, p)
+  fit <- tryCatch(suppressWarnings(EstemPMM::lm_pmm2(y ~ ., data = df)), error = function(e) NULL)
+  cf  <- if (is.null(fit)) rep(NA_real_, p + 1L) else .align_coef(fit@coefficients, p)
+  ok  <- !is.null(fit) && !anyNA(cf) && isTRUE(as.logical(fit@convergence)) &&
+    is_pmm2_maximum(x, y, cf, fit@m2, fit@m3, fit@m4)
+  if (!ok) cf <- fit_ols_coef(x, y)
+  attr(cf, "pmm2_accepted") <- ok
+  cf
 }
 
-# PMM3: wraps EstemPMM::lm_pmm3 (ships its own NR solver). OLS fallback on
-# non-convergence (SPEC Risk 4); convergence flag attached for logging.
+# Safeguard (Algorithm 1): the quadratic PMM2 score has more than one root. A Newton
+# limit is accepted only if it is a maximum of the stochastic polynomial, i.e.
+# X' diag(psi'(e)) X is positive definite with psi'(e) prop. to (m4 - m2^2) - 2 m3 e.
+# Otherwise, or if Newton did not converge, the OLS start is kept.
+is_pmm2_maximum <- function(x, y, coef, m2, m3, m4) {
+  D <- make_design(x)
+  w <- (m4 - m2^2) - 2 * m3 * (y - as.numeric(D %*% coef))
+  H <- crossprod(D, w * D)
+  if (any(!is.finite(H))) return(FALSE)
+  min(eigen(H, symmetric = TRUE, only.values = TRUE)$values) > 0
+}
+
+# PMM3: wraps EstemPMM::lm_pmm3 (ships its own NR solver). The OLS estimate is
+# returned if the iterations do not converge; convergence flag attached for logging.
 fit_pmm3_coef <- function(x, y, adaptive = FALSE) {
   p <- ncol(as.matrix(x)); df <- .as_df(x, y)
   fit <- tryCatch(suppressWarnings(EstemPMM::lm_pmm3(y ~ ., data = df, adaptive = adaptive)),
@@ -61,7 +77,7 @@ fit_pmm3_coef <- function(x, y, adaptive = FALSE) {
   conv <- !is.null(fit) && isTRUE(tryCatch(as.logical(fit@convergence),
                                            error = function(e) FALSE))
   cf <- if (is.null(fit)) rep(NA_real_, p + 1L) else .align_coef(fit@coefficients, p)
-  if (anyNA(cf)) { cf <- fit_ols_coef(x, y); conv <- FALSE }
+  if (anyNA(cf) || !conv) { cf <- fit_ols_coef(x, y); conv <- FALSE }
   attr(cf, "pmm3_converged") <- conv
   cf
 }

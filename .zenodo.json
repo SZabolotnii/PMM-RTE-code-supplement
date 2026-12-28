@@ -1,0 +1,32 @@
+{
+  "title": "Code and stored results: Polynomial-maximization ridge-type estimation for multicollinear regression under non-Gaussian errors",
+  "upload_type": "software",
+  "description": "<p>R programs, data files and stored Monte Carlo results behind the article <em>Polynomial-Maximization Ridge-Type Estimation for Multicollinear Regression under Non-Gaussian Errors</em> (S. Zabolotnii).</p><p>The article applies the ridge-type estimator (RTE) of Akay et al. (2026) to a polynomial-maximization (PMM) estimate of the regression slopes. <code>scripts/04_make_tables.R</code> regenerates every table and figure of the article from the stored results without new simulation, and <code>scripts/05_verify_results.R</code> checks the main numerical claims against them. <code>run_all.R</code> repeats the full computation; every replication has its own seed.</p><p>Version 1.1.0 belongs to the first revision of the article. It adds a safeguard against divergent PMM iterations, a numerical check of the covariance theorem, and an experiment with true slopes of alternating sign. All simulations were repeated.</p><p>The programs are under the MIT licence. The data files in <code>data/raw</code> are copies of public datasets from the R packages ISLR2, nlme, sandwich and MASS and keep the terms of these packages; see <code>data_manifest.md</code>.</p>",
+  "creators": [
+    {
+      "name": "Zabolotnii, Serhii",
+      "affiliation": "Cherkasy State Business College",
+      "orcid": "0000-0003-0242-2234"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "version": "1.1.0",
+  "keywords": [
+    "polynomial maximization method",
+    "ridge-type estimator",
+    "multicollinearity",
+    "non-Gaussian errors",
+    "variance reduction",
+    "biasing parameter",
+    "Monte Carlo"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.57805/revstat.v24i1.605",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-PMM-RTE verification — 2026-06-29 REVSTAT submission
+PMM-RTE verification — 2026-12-28 REVSTAT 1275 revision
   [PASS] G1 stamp columns present (est_version/phase/seed_base)
   [PASS] G2a PMM2/OLS on normal in [0.85,1.15]
   [PASS] G2b PMM2_RTE_Stable/RTE_CV on normal <= 1.15 (no harm)
@@ -8,5 +8,11 @@ PMM-RTE verification — 2026-06-29 REVSTAT submission
   [PASS] Prop-2 raw ~ transferred (operator transfers covariance)
   [PASS] G5 median PMM3_RTE_Stable/RTE_CV on {uniform,tn1.5} = 0.266 < 0.90
   [PASS] G6 >=1 real dataset with slope-var trace down >=10% and RMSE penalty <=5%
+  [PASS] Theorem: |base ratio - RTE ratio| <= 0.0035 in every row
+  [PASS] Theorem: ratio within 0.03 of omega_S for n >= 500
+  [PASS] SMSE, main grid, equal slopes: PMM2/OLS <= 0.725, with RTE(CV) <= 0.805, with RTE(S) <= 0.837; all < 1
+  [PASS] SMSE, alternating slopes: PMM2/OLS <= 0.685, with RTE(CV) <= 0.802, with RTE(S) <= 0.988; all < 1
+  [PASS] SMSE, symmetric block: PMM3/OLS <= 0.789, with RTE(CV) <= 0.890, with RTE(S) <= 0.964; all < 1
+  [PASS] Missing estimates only for MLE-TN with normal errors and rho = 0.99
   [PASS] G7 oracle present only as reference (median beta-MSE <= matched Stable)
-10 PASS, 0 HARD-FAIL, 0 WARN
+16 PASS, 0 HARD-FAIL, 0 WARN

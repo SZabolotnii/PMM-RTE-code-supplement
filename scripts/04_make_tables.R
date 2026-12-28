@@ -1,141 +1,165 @@
 #!/usr/bin/env Rscript
-# 04_make_tables.R — auto-generate Tables 1-5 (.tex) and Figure 1-4 data (.csv)
-# from result CSVs only (numbers never hand-edited). Robust to missing inputs.
+# 04_make_tables.R — generate every table (.tex) and figure (.pdf) of the manuscript
+# from the stored result CSVs only. Numbers are never edited by hand.
 
 suppressPackageStartupMessages(library(EstemPMM))
 source("R/config.R"); invisible(load_project(verbose = FALSE)); ensure_dirs()
-RES <- CFG$paths$results
-rd <- function(f) { p <- file.path(RES, f); if (file.exists(p)) read.csv(p, check.names = FALSE) else NULL }
+rd <- function(f) { p <- file.path(CFG$paths$results, f)
+  if (file.exists(p)) read.csv(p, check.names = FALSE) else NULL }
 
-# --- Table 1: relation to REVSTAT estimators (static) -----------------------
-t1 <- data.frame(
-  Estimator = c("OLS", "Ridge", "RTE", "PMM2", "PMM3", "PMM2-RTE", "PMM3-RTE"),
-  Base = c("OLS", "OLS", "OLS", "PMM2", "PMM3", "PMM2", "PMM3"),
-  Shrinkage = c("--", "$g{=}1$", "$L_{RTE}(k,g)$", "--", "--",
-                "$L_{RTE}(k,g)$", "$L_{RTE}(k,g)$"),
-  `Error assumption` = c("Gaussian", "Gaussian", "Gaussian", "asymmetric",
-                         "symmetric platykurtic", "asymmetric", "symmetric platykurtic"),
-  Tuning = c("--", "$k$ (CV)", "$k,g$ stability", "--", "--",
-             "$k,g$ stability", "$k,g$ stability"),
-  Deployable = c("yes", "yes", "yes", "yes", "yes", "yes", "yes"),
-  check.names = FALSE)
-write_tex(t1, "T1_estimators.tex", caption = "PMM-RTE estimators in relation to the REVSTAT RTE family.",
-          label = "estimators", digits = 3, align = "llllll")
+DIST <- c(normal = "Normal", gamma2 = "Gamma", exponential = "Exponential",
+          lognormal = "Lognormal", uniform = "Uniform", tn1.5 = "Two-piece normal")
+f3 <- function(x) ifelse(is.na(x), "--", sprintf("%.3f", x))
+# three significant digits, never in scientific notation
+g3 <- function(x) ifelse(is.na(x), "--", formatC(signif(x, 3), format = "fg", digits = 3, flag = "#"))
+g3 <- local({ f <- g3; function(x) sub("\\.$", "", f(x)) })
 
-# --- Table 2: theoretical PMM efficiency factors ----------------------------
-cat("[04] computing theory factor catalog (large-sample) ...\n")
-catalog <- dgp_catalog(n_big = 1e6)
+# --- Distributions -----------------------------------------------------------
+catalog <- dgp_catalog()
 write_csv_stamped(catalog, "theory_factor_catalog.csv")
-write_tex(build_theory_factor_table(catalog), "T2_theory_factors.tex",
-          caption = paste("Theoretical cumulants and PMM variance-reduction factors $g_2,g_3$ by error family.",
-                          "Here \\texttt{tn1.5} is the symmetric two-piece Normal (fold-and-sign, $\\lambda=1.5$;",
-                          "all moments finite, not Student-$t$); \\texttt{gamma2} is Gamma$(2,1)$, standardized."),
-          label = "theory", digits = 3, fit_width = TRUE)
+write_tab("T_distributions.tex", "distributions",
+  "Error distributions: standardized cumulants and variance factors.",
+  "lrrrrr", "Distribution & $\\gamma_3$ & $\\gamma_4$ & $\\gamma_6$ & $\\omega_2$ & $\\omega_3$",
+  with(catalog, paste(DIST[family], f3(gamma3), f3(gamma4), f3(gamma6), f3(g2), f3(g3), sep = " & ")))
 
-# Representative regime cells for the MAIN-paper tables: the hardest multicollinear
-# block (max p) at two bracketing regimes -- small-n/extreme-collinearity and the
-# large-n/asymptotic case. The complete factorial grid lives in the supplement CSVs.
-# min/max selection is adaptive (self-tests on the screening grid; targets the final
-# grid's {n100,rho0.99} and {n500,rho0.90} cells) and falls back to the full set.
-main_cells <- function(s) {
-  if (!all(c("n", "p", "rho") %in% names(s))) return(s)
-  sel <- s$p == max(s$p, na.rm = TRUE) &
-    ((s$n == min(s$n, na.rm = TRUE) & s$rho == max(s$rho, na.rm = TRUE)) |
-     (s$n == max(s$n, na.rm = TRUE) & s$rho == min(s$rho, na.rm = TRUE)))
-  if (any(sel)) s[sel, ] else s
+# --- Numerical check of the covariance theorem ------------------------------
+th <- rd("theorem_check.csv")
+if (!is.null(th)) {
+  errs <- c("gamma2", "exponential", "uniform", "tn1.5"); ns <- sort(unique(th$n))
+  cell <- function(n, e) { d <- th[th$n == n & th$error == e, ]
+    paste(f3(d$ratio_base), f3(d$ratio_rte), sep = " & ") }
+  rows <- vapply(ns, function(n) paste(c(n, vapply(errs, cell, "", n = n)), collapse = " & "), "")
+  om <- vapply(errs, function(e) sprintf("\\multicolumn{2}{c}{%s}", f3(th$omega[th$error == e][1])), "")
+  write_tab("T_theorem.tex", "theorem",
+    paste("Ratio of the total variance of the slopes, PMM to OLS (columns ``base'') and PMM-RTE",
+          "to RTE (columns ``RTE''), against the limit $\\omega_S$ of Theorem~\\ref{thm:cov}.",
+          "Fixed design, $p=4$, $\\rho=0.9$, 2000 replications."),
+    "rrrrrrrrr",
+    c(paste("&", paste(sprintf("\\multicolumn{2}{c}{%s}", c("Gamma, $S=2$", "Exponential, $S=2$",
+        "Uniform, $S=3$", "Two-piece, $S=3$")), collapse = " & ")),
+      paste("$n$ &", paste(rep("base & RTE", 4), collapse = " & "))),
+    c(rows, paste("\\midrule $\\omega_S$ &", paste(om, collapse = " & "))))
 }
 
-# --- Table 3: synthetic MC, asymmetric (headline deployable methods) ---------
-mk_synth_table <- function(summary, methods, file, caption, label) {
-  if (is.null(summary)) return(invisible(NULL))
-  s <- summary[summary$method %in% methods, ]
-  s <- main_cells(s)
-  s <- s[order(s$error, s$n, s$rho), ]
-  tab <- data.frame(
-    Scenario = s$scenario_id, Method = s$method,
-    `median beta-MSE` = signif(s$median_beta_mse, 4),
-    `ratio /RTE_CV` = sprintf("%.3f [%.3f, %.3f]", s$ratio_rtecv_med, s$ratio_rtecv_lo, s$ratio_rtecv_hi),
-    `trace Var(beta)` = signif(s$trace_var_slope, 4),
-    `sign-flip` = round(s$sign_flip_rate, 3),
-    `boundary g-frac` = round(s$boundary_hit_frac, 2),
-    check.names = FALSE)
-  write_tex(tab, file, caption = caption, label = label, digits = 4, fit_width = TRUE)
+# --- Parameter estimates, simulation ----------------------------------------
+param_rows <- function(cf, methods, labels) {
+  cf <- cf[cf$n == 100 & cf$p == 4 & cf$rho == 0.9, ]
+  vapply(seq_along(methods), function(i) {
+    d <- cf[cf$method == methods[i], ]; d <- d[order(d$term), ]
+    paste(c(labels[i], sprintf("%.3f (%.3f)", d$mean, d$sd)), collapse = " & ")
+  }, "")
 }
-mk_synth_table(rd("synthetic_asym_summary.csv"),
-  c("OLS", "PMM2", "RTE_CV", "RTE_Stable", "PMM2_RTE_Stable", "PMM2_RTE_Oracle"),
-  "T3_synth_asymmetric.tex",
-  "Synthetic Monte Carlo, asymmetric errors: paired $\\beta$-MSE ratios vs RTE\\_CV under CRN, representative high-collinearity regimes (visualized in Figure~\\ref{fig:asym}).",
-  "synth-asym")
-
-# --- Table 4: synthetic MC, symmetric platykurtic (PMM3) --------------------
-mk_synth_table(rd("synthetic_sym_summary.csv"),
-  c("OLS", "PMM3", "MLE_TN", "RTE_Stable", "PMM3_RTE_Stable", "PMM3_RTE_Oracle"),
-  "T4_synth_symmetric.tex",
-  "Synthetic Monte Carlo, symmetric platykurtic errors (PMM$_3$-RTE), representative high-collinearity regimes (visualized in Figure~\\ref{fig:sym}).",
-  "synth-sym")
-
-# --- Covariance-transfer (Proposition 2) table ------------------------------
-ct <- rbind(rd("covtransfer_asym.csv"), rd("covtransfer_sym.csv"))
-if (!is.null(ct)) {
-  ctab <- data.frame(Scenario = ct$scenario_id, Order = ct$order,
-    `raw Cov ratio` = round(ct$raw_cov_ratio, 3),
-    `transferred ratio` = round(ct$transferred_cov_ratio, 3),
-    `empirical g_S` = round(ct$gS_emp, 3), check.names = FALSE)
-  write_tex(ctab, "T2b_covariance_transfer.tex",
-    caption = "Proposition 2: covariance transfer at fixed $(k,g)$ on benign scenarios.",
-    label = "covtransfer", digits = 3, fit_width = TRUE)
+ca <- rd("synthetic_asym_coef.csv"); cs <- rd("synthetic_sym_coef.csv")
+if (!is.null(ca) && !is.null(cs)) {
+  base <- c("OLS", "RTE_CV", "RTE_Stable")
+  mm <- function(S) c("OLS", paste0("PMM", S), "RTE_CV", paste0("PMM", S, "_RTE_CV"),
+                      "RTE_Stable", paste0("PMM", S, "_RTE_Stable"))
+  write_tab("T_params_sim.tex", "paramssim",
+    paste("Parameter estimates in the simulation: mean (standard deviation) of each slope over",
+          "the replications; $n=100$, $p=4$, $\\rho=0.9$. The true value of every slope is 0.5."),
+    "lrrrr", "Estimator & $\\beta_1$ & $\\beta_2$ & $\\beta_3$ & $\\beta_4$",
+    c("\\multicolumn{5}{l}{\\emph{Exponential errors, 1000 replications}}",
+      param_rows(ca[ca$error == "exponential", ], mm(2), method_label(mm(2))),
+      "\\midrule \\multicolumn{5}{l}{\\emph{Uniform errors, 300 replications}}",
+      param_rows(cs[cs$error == "uniform", ], mm(3), method_label(mm(3)))))
 }
 
-# --- Table 5: real-data coefficient stability -------------------------------
-rsum <- rd("realdata_method_summary.csv"); rrat <- rd("realdata_ratio_summary.csv")
-if (!is.null(rsum)) {
-  t5 <- rsum[, c("dataset_id", "scale", "method", "rmse_original", "slope_var_trace",
-                 "dispatch", "g2", "g3")]
-  write_tex(t5, "T5_realdata_stability.tex",
-    caption = "Real-data coefficient-stability (slope-variance trace) and dispatch (visualized in Figure~\\ref{fig:realdata}).",
-    label = "realdata", digits = 4, fit_width = TRUE)
+# --- SMSE over the full grid -------------------------------------------------
+smse_table <- function(s, methods, errs, file, label, caption, extra = NULL, head_extra = NULL) {
+  if (is.null(s)) return(invisible(NULL))
+  cells <- unique(s[, c("error", "n", "p", "rho")])
+  cells <- cells[order(match(cells$error, errs), cells$n, cells$p, cells$rho), ]
+  prev <- ""
+  rows <- vapply(seq_len(nrow(cells)), function(i) {
+    z <- cells[i, ]
+    d <- s[s$error == z$error & s$n == z$n & s$p == z$p & s$rho == z$rho, ]
+    v <- d$emse[match(methods, d$method)]
+    nm <- if (z$error != prev) DIST[[z$error]] else ""
+    sep <- if (z$error != prev && i > 1) "\\midrule " else ""
+    prev <<- z$error
+    ex <- if (is.null(extra)) NULL else f3(d[[extra]][1])
+    paste0(sep, paste(c(nm, z$n, z$p, sprintf("%.2f", z$rho), g3(v), ex), collapse = " & "))
+  }, "")
+  write_tab(file, label, caption, paste0("lrrr", strrep("r", length(methods) + length(head_extra))),
+    paste(c("Errors", "$n$", "$p$", "$\\rho$", method_label(methods), head_extra), collapse = " & "),
+    rows, size = "\\scriptsize", fit = TRUE)
+}
+asym <- rd("synthetic_asym_summary.csv"); sym <- rd("synthetic_sym_summary.csv")
+sens <- rd("beta_sensitivity_summary.csv")
+m2 <- c("OLS", "PMM2", "RTE_CV", "PMM2_RTE_CV", "RTE_Stable", "PMM2_RTE_Stable")
+smse_table(asym, m2, c("exponential", "gamma2", "lognormal", "normal"), "T_smse_asym.tex", "smseasym",
+  paste("Scalar mean squared error of the slopes, asymmetric and normal errors, 1000",
+        "replications. Last column: share of replications in which the PMM$_2$ iterations were",
+        "accepted in Step~3 of Algorithm~\\ref{alg:pmmrte}."), "pmm2_accept_rate", "accepted")
+miss <- sym[sym$ok_rate < 1, ]                  # estimators without a result in some replications
+stopifnot(all(miss$method == "MLE_TN" & miss$error == "normal" & miss$rho == 0.99))
+smse_table(sym, c("OLS", "PMM3", "MLE_TN", "RTE_CV", "PMM3_RTE_CV", "RTE_Stable", "PMM3_RTE_Stable"),
+  c("uniform", "tn1.5", "normal"), "T_smse_sym.tex", "smsesym",
+  paste0("Scalar mean squared error of the slopes, symmetric errors, 300 replications. For normal ",
+         "errors and $\\rho=0.99$, MLE-TN returned no estimate in ",
+         paste(sprintf("%.0f\\%% ($p=%d$)", 100 * (1 - miss$ok_rate), miss$p)[order(miss$p)],
+               collapse = " and "), " of the replications; its entries use the others."))
+smse_table(sens, m2, c("exponential", "normal"), "T_beta_direction.tex", "betadirection",
+  paste("Scalar mean squared error of the slopes when the true slopes alternate in sign, $p=12$,",
+        "500 replications."))
+
+# --- Real data ---------------------------------------------------------------
+rp <- rd("realdata_param_estimates.csv")
+if (!is.null(rp)) {
+  mt <- m2[m2 %in% rp$method]; terms <- rp$term[rp$method == "OLS"]
+  rows <- vapply(terms, function(tt) paste(c(tt, vapply(mt, function(m) {
+    d <- rp[rp$method == m & rp$term == tt, ]; sub("^-", "$-$", sprintf("%.2f (%.2f)", d$estimate, d$se)) }, "")),
+    collapse = " & "), "")
+  write_tab("T_params_real.tex", "paramsreal",
+    paste("Remifentanil data: estimated slopes (bootstrap standard errors, 500 samples) for the",
+          "standardized predictors."),
+    paste0("l", strrep("r", length(mt))), paste(c("Predictor", method_label(mt)), collapse = " & "),
+    rows, size = "\\footnotesize", fit = TRUE)
+}
+rs <- rd("realdata_method_summary.csv"); dg <- rd("realdata_diagnostics.csv")
+if (!is.null(rs)) {
+  DS <- c(remifentanil_conc = "Remifentanil", college_expend = "College",
+          instinnovation_value = "InstInnovation")
+  DS <- DS[order(match(names(DS), c("college_expend", "instinnovation_value", "remifentanil_conc")))]
+  rows <- character(0)
+  mt <- c("PMM2", "RTE_CV", "PMM2_RTE_CV", "RTE_Stable", "PMM2_RTE_Stable")
+  for (ds in names(DS)) for (sc in c("raw", "log1p")) {
+    d <- rs[rs$dataset_id == ds & rs$scale == sc, ]; q <- dg[dg$dataset_id == ds & dg$scale == sc, ]
+    rel <- function(col, f) f(d[[col]][match(mt, d$method)] / d[[col]][d$method == "OLS"])
+    first <- c(DS[[ds]], if (sc == "raw") "$y$" else "$\\log(1+y)$", sprintf("%.2f", q$gamma3),
+      sprintf("%.1f", q$gamma4), if (q$dispatch == "OLS") "OLS" else method_label(q$dispatch),
+      if (is.na(q$pmm2_accept_rate)) "--" else sprintf("%.2f", q$pmm2_accept_rate))
+    rows <- c(rows, paste(c(first, "variance", rel("slope_var_trace", g3)), collapse = " & "),
+      paste(c(rep("", 6), "RMSE", rel("rmse_original", f3)), collapse = " & "))
+  }
+  write_tab("T_real_stability.tex", "realdata",
+    paste("Real data, 120 random splits. ``Variance'': total variance of the slopes over the",
+          "splits; ``RMSE'': median test RMSE; both relative to OLS. ``Base'': estimator selected",
+          "in Step~1 of Algorithm~\\ref{alg:pmmrte}; ``Accepted'': share of splits in which the",
+          "PMM$_2$ iterations were accepted in Step~3."),
+    "llrrlrlrrrrr",
+    paste(c("Data & Response & $\\hat\\gamma_3$ & $\\hat\\gamma_4$ & Base & Accepted & ",
+            method_label(mt)), collapse = " & "), rows, size = "\\footnotesize", fit = TRUE)
 }
 
-# --- Figure data ------------------------------------------------------------
-utils::write.csv(emit_eigen_curve(),
-  file.path(CFG$paths$figures, "fig1_eigen_shrinkage.csv"), row.names = FALSE)
-asym <- rd("synthetic_asym_summary.csv")
-if (!is.null(asym))
-  utils::write.csv(emit_tradeoff_data(asym),
-    file.path(CFG$paths$figures, "fig3_tradeoff.csv"), row.names = FALSE)
-
-# Base-R figures (no ggplot2 dependency) -------------------------------------
+# --- Figures -----------------------------------------------------------------
 fig1 <- emit_eigen_curve()
-fig1_path <- file.path(CFG$paths$figures, "fig1_eigen_shrinkage.pdf")
-grDevices::pdf(fig1_path, width = 6, height = 4)
-plot(NA, xlim = range(fig1$lambda), ylim = c(0, 1.1), log = "x",
-     xlab = expression(lambda[j]), ylab = expression(s[j](k, g)),
-     main = "RTE eigen-shrinkage factor")
+utils::write.csv(fig1, file.path(CFG$paths$figures, "fig1_eigen_shrinkage.csv"), row.names = FALSE)
+p1 <- file.path(CFG$paths$figures, "fig1_eigen_shrinkage.pdf")
+grDevices::cairo_pdf(p1, width = 6, height = 3.6); graphics::par(mar = c(4, 4.2, 0.5, 0.5))
+plot(NA, xlim = range(fig1$lambda), ylim = c(0, 1.05), log = "x", las = 1,
+     xlab = expression("eigenvalue " * lambda[j]), ylab = expression("shrinkage factor " * s[j](k)))
 kg <- unique(fig1[, c("k", "g")])
 for (i in seq_len(nrow(kg))) {
-  d <- fig1[fig1$k == kg$k[i] & fig1$g == kg$g[i], ]
-  lines(d$lambda, d$s, col = i, lwd = 2)
+  d <- fig1[fig1$k == kg$k[i] & fig1$g == kg$g[i], ]; lines(d$lambda, d$s, lty = i, lwd = 2)
 }
-legend("bottomright", legend = sprintf("k=%.2g, g=%.2g", kg$k, kg$g),
-       col = seq_len(nrow(kg)), lwd = 2, bty = "n", cex = 0.8)
-abline(h = 1, lty = 3); grDevices::dev.off()
-normalize_pdf_metadata(fig1_path)
+legend("bottomright", legend = sprintf("k = %.2g, g(k) = %.2g", kg$k, kg$g),
+       lty = seq_len(nrow(kg)), lwd = 2, bty = "n", cex = 0.9)
+invisible(grDevices::dev.off())
 
-# Forest-plot + dot-plot figures: these replace the dense synthetic/real-data tables in
-# the manuscript main text (the full tables move to the supplementary appendix).
-if (!is.null(asym))
-  emit_forest_pdf(asym,
-    c("OLS", "PMM2", "RTE_CV", "RTE_Stable", "PMM2_RTE_Stable", "PMM2_RTE_Oracle"),
-    "PMM2_RTE_Stable", c("exponential", "gamma2", "lognormal", "normal"),
-    "fig_asym_forest.pdf")
-sym <- rd("synthetic_sym_summary.csv")
-if (!is.null(sym))
-  emit_forest_pdf(sym,
-    c("OLS", "PMM3", "MLE_TN", "RTE_Stable", "PMM3_RTE_Stable", "PMM3_RTE_Oracle"),
-    "PMM3_RTE_Stable", c("uniform", "tn1.5", "normal"),
-    "fig_sym_forest.pdf")
-if (!is.null(rsum))
-  emit_realdata_pdf(rsum,
-    c("OLS", "PMM2", "PMM3", "RTE_CV", "RTE_Stable", "PMM2_RTE_Stable", "PMM3_RTE_Stable"),
-    "fig_realdata.pdf")
-cat("[04] tables + figures written to", CFG$paths$tables, "and", CFG$paths$figures, "\n")
+if (!is.null(asym)) emit_forest_pdf(asym, m2, "PMM2_RTE_Stable",
+  c("exponential", "gamma2", "lognormal", "normal"), "fig_asym_forest.pdf", DIST)
+if (!is.null(sym)) emit_forest_pdf(sym,
+  c("OLS", "PMM3", "MLE_TN", "RTE_CV", "PMM3_RTE_CV", "RTE_Stable", "PMM3_RTE_Stable"),
+  "PMM3_RTE_Stable", c("uniform", "tn1.5", "normal"), "fig_sym_forest.pdf", DIST)
+cat("[04] tables + figures written.\n")

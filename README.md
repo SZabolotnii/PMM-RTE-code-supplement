@@ -133,6 +133,11 @@ R 4.5.3 with `EstemPMM` 0.5.0 on macOS arm64; see `session_info.txt`.
 
 ## Citation
 
+Version 1.1.0 is archived on Zenodo:
+[10.5281/zenodo.25729937](https://doi.org/10.5281/zenodo.25729937). The DOI
+[10.5281/zenodo.25729936](https://doi.org/10.5281/zenodo.25729936) always resolves to the latest
+archived version.
+
 If you use this code or the stored results, please cite the archive (`CITATION.cff`) and the
 manuscript:
 
